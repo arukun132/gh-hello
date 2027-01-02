@@ -18,9 +18,8 @@ jobs:
   # testジョブでは、RustコードとGitHub Actionの動作を順番に確認します。
   test:
     name: Test Rust code and GitHub Action
-    # GitHub-hostedランナーではなく、登録済みのセルフホストランナーで実行します。
-    # 特定のPC名やラベルは指定せず、利用可能なローカルランナーを使います。
-    runs-on: self-hosted
+    # GitHubが用意したUbuntuランナーでテストを実行します。
+    runs-on: ubuntu-latest
 
     steps:
       # リポジトリのソースコードをランナー環境にダウンロードします。
