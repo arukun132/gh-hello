@@ -1,0 +1,102 @@
+name: Release gh-hello binaries
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.asset }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            asset: linux-amd64
+            windows: false
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            asset: linux-arm64
+            windows: false
+          - runner: macos-26
+            target: aarch64-apple-darwin
+            asset: darwin-arm64
+            windows: false
+          - runner: macos-26-intel
+            target: x86_64-apple-darwin
+            asset: darwin-amd64
+            windows: false
+          - runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            asset: windows-amd64
+            windows: true
+          - runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            asset: windows-arm64
+            windows: true
+
+    runs-on: ${{ matrix.runner }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+
+      - name: Build for Windows
+        if: matrix.windows
+        shell: pwsh
+        env:
+          RUST_TARGET: ${{ matrix.target }}
+        run: |
+          rustup target add $env:RUST_TARGET
+          cargo build --locked --release --target $env:RUST_TARGET
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item "target/$env:RUST_TARGET/release/gh-hello.exe" "dist/gh-hello-windows-amd64.exe"
+
+      - name: Build for Linux or macOS
+        if: ${{ !matrix.windows }}
+        shell: bash
+        env:
+          RUST_TARGET: ${{ matrix.target }}
+          ASSET_NAME: ${{ matrix.asset }}
+        run: |
+          rustup target add "$RUST_TARGET"
+          cargo build --locked --release --target "$RUST_TARGET"
+          mkdir -p dist
+          cp "target/$RUST_TARGET/release/gh-hello" "dist/gh-hello-$ASSET_NAME"
+
+      - name: Upload binary
+        uses: actions/upload-artifact@v7
+        with:
+          name: binaries-${{ matrix.asset }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download all platform binaries
+        uses: actions/download-artifact@v8
+        with:
+          pattern: binaries-*
+          path: dist
+          merge-multiple: true
+
+      - name: Create release and upload binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes

@@ -1,0 +1,8 @@
+[package]
+name = "gh-hello"
+version = "0.1.0"
+edition = "2024"
+description = "A beginner-friendly Rust GitHub Action and GitHub CLI extension"
+license = "MIT"
+
+[dependencies]
