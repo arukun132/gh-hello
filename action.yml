@@ -1,0 +1,24 @@
+name: "gh-hello"
+description: "A tiny GitHub Action written in Rust that prints a greeting"
+author: "arukun132"
+
+inputs:
+  name:
+    description: "The person to greet"
+    required: false
+    default: "World"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Rust
+      uses: actions-rust-lang/setup-rust-toolchain@v2
+
+    - name: Run gh-hello
+      shell: bash
+      env:
+        INPUT_NAME: ${{ inputs.name }}
+      run: |
+        cargo run --locked --quiet --release \
+          --manifest-path "$GITHUB_ACTION_PATH/Cargo.toml" \
+          -- --name "$INPUT_NAME"

@@ -1,2 +1,2 @@
 # gh-hello
-ghコマンドテスト　ヘロー
+ghコマンドテスト　gohan
