@@ -42,7 +42,9 @@ fn run(args: impl IntoIterator<Item = String>) -> Result<(), String> {
             }
             // 上のどのオプションにも一致しない場合は、未知の引数としてエラーにします。
             other => {
-                return Err(format!("Unknown argument: {other}. Run with --help for usage."));
+                return Err(format!(
+                    "Unknown argument: {other}. Run with --help for usage."
+                ));
             }
         }
     }
