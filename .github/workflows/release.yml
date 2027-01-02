@@ -1,65 +1,85 @@
+# このワークフローは、vで始まるタグが付いたときに、
+# gh-helloの実行ファイルを各OS・CPU向けに作ってGitHub Releaseを公開します。
 name: Release gh-hello binaries
 
+# ワークフローを実行するきっかけを定義します。
 on:
   push:
+    # 例: v1.0.0 のような「v + バージョン番号」タグが作成されたときだけ実行。
     tags:
       - "v*"
 
+# GitHub Releaseを作成するため、リリースリポジトリの内容を書き込む権限を与えます。
 permissions:
   contents: write
 
 jobs:
+  # buildジョブ: Windows・Linux・macOS向けに実行ファイルを作成します。
   build:
     name: Build ${{ matrix.asset }}
     strategy:
+      # 1種類のビルドが失敗しても、他の種類のビルドは続行します。
       fail-fast: false
+      # matrixで組み合わせを定義すると、各設定で buildジョブが並列実行されます。
       matrix:
         include:
+          # Ubuntu上で64ビットIntel/AMD用のLinuxバージョンをビルドします。
           - runner: ubuntu-latest
             target: x86_64-unknown-linux-gnu
             asset: linux-amd64
             windows: false
+          # ARM版のUbuntu上で64ビットARM用のLinuxバージョンをビルドします。
           - runner: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
             asset: linux-arm64
             windows: false
+          # macOS上で64ビットARM用のmacOSバージョンをビルドします（Apple Silicon）。
           - runner: macos-26
             target: aarch64-apple-darwin
             asset: darwin-arm64
             windows: false
+          # Intel版のmacOS上で64ビットIntel/AMD用のmacOSバージョンをビルドします。
           - runner: macos-26-intel
             target: x86_64-apple-darwin
             asset: darwin-amd64
             windows: false
+          # Windows上で64ビットIntel/AMD用の実行ファイルをビルドします。
           - runner: windows-latest
             target: x86_64-pc-windows-msvc
             asset: windows-amd64
             windows: true
+          # ARM版のWindows上で64ビットARM用の実行ファイルをビルドします。
           - runner: windows-11-arm
             target: aarch64-pc-windows-msvc
             asset: windows-arm64
             windows: true
 
+    # matrixのrunnerで指定した、実行環境ごとの仮想マシンを使います。
     runs-on: ${{ matrix.runner }}
 
     steps:
+      # リポジトリのソースコードをランナー環境にダウンロードします。
       - name: Check out repository
         uses: actions/checkout@v7
 
+      # Rustコンパイラとcargoをセットアップし、ターゲット追加にも使います。
       - name: Set up Rust
         uses: actions-rust-lang/setup-rust-toolchain@v2
 
+      # Windowsの場合だけ、このビルド手順を実行します。
       - name: Build for Windows
         if: matrix.windows
         shell: pwsh
         env:
           RUST_TARGET: ${{ matrix.target }}
+          ASSET_NAME: ${{ matrix.asset }}
         run: |
           rustup target add $env:RUST_TARGET
           cargo build --locked --release --target $env:RUST_TARGET
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item "target/$env:RUST_TARGET/release/gh-hello.exe" "dist/gh-hello-windows-amd64.exe"
+          Copy-Item "target/$env:RUST_TARGET/release/gh-hello.exe" "dist/gh-hello-$($env:ASSET_NAME).exe"
 
+      # LinuxまたはmacOSの場合だけ、このビルド手順を実行します。
       - name: Build for Linux or macOS
         if: ${{ !matrix.windows }}
         shell: bash
@@ -67,25 +87,36 @@ jobs:
           RUST_TARGET: ${{ matrix.target }}
           ASSET_NAME: ${{ matrix.asset }}
         run: |
+          # Rustがクロスビルドに必要なターゲットを追加します。
           rustup target add "$RUST_TARGET"
+          # ロックファイルを使用し、リリースモードで実行ファイルをビルドします。
           cargo build --locked --release --target "$RUST_TARGET"
+          # 配布用のdistフォルダーを作ります。
           mkdir -p dist
+          # ビルド結果を、OSとCPU形式が分かる名前でdistへコピーします。
           cp "target/$RUST_TARGET/release/gh-hello" "dist/gh-hello-$ASSET_NAME"
 
+      # 各ビルドの成果物をActionsに保存します。
       - name: Upload binary
         uses: actions/upload-artifact@v7
         with:
+          # assetsごとの名前を付け、publishジョブから区別できるようにします。
           name: binaries-${{ matrix.asset }}
           path: dist/*
+          # 配布ファイルが1つもない場合はビルドを失敗扱いにします。
           if-no-files-found: error
+          # 成果物は短期間だけ保存します（このジョブの後にpublishジョブへ渡すため）。
           retention-days: 1
 
+  # publishジョブ: buildジョブで作った全ファイルをまとめてGitHub Releaseへ公開します。
   publish:
     name: Publish GitHub Release
+    # buildジョブの全実行が成功した場合だけ、このジョブを実行します。
     needs: build
     runs-on: ubuntu-latest
 
     steps:
+      # buildジョブが保存したbinaries-*成果物をすべてダウンロードし、distへまとめます。
       - name: Download all platform binaries
         uses: actions/download-artifact@v8
         with:
@@ -93,10 +124,14 @@ jobs:
           path: dist
           merge-multiple: true
 
+      # GitHub CLIでReleaseを作成し、配布ファイルを添付します。
       - name: Create release and upload binaries
         env:
+          # GitHub Actionsが提供する認証トークンをghコマンドへ渡します。
           GH_TOKEN: ${{ github.token }}
         run: |
+          # タグ名と同じ名前のReleaseを作り、dist内のファイルをすべて添付します。
+          # --generate-notesでタグ間の変更履歴もRelease本文へ自動生成します。
           gh release create "$GITHUB_REF_NAME" dist/* \
             --title "$GITHUB_REF_NAME" \
             --generate-notes
