@@ -1,37 +1,56 @@
+# このワークフローは、コードの書式・品質・テスト・GitHub Actionとしての動作を確認します。
 name: Test
 
+# ワークフローを実行するきっかけを定義します。
 on:
+  # このリポジトリへコミットがpushされたときに実行します。
   push:
+  # pull requestが作成・更新されたときに実行します。
   pull_request:
+  # GitHubのActions画面から手動でも実行できるようにします。
   workflow_dispatch:
 
+# テスト用なのでリポジトリの読み取り権限だけを与えます。
 permissions:
   contents: read
 
 jobs:
+  # testジョブでは、RustコードとGitHub Actionの動作を順番に確認します。
   test:
     name: Test Rust code and GitHub Action
-    runs-on: ubuntu-latest
+    # GitHub-hostedランナーではなく、登録済みのセルフホストランナーで実行します。
+    # 特定のPC名やラベルは指定せず、利用可能なローカルランナーを使います。
+    runs-on: self-hosted
 
     steps:
+      # リポジトリのソースコードをランナー環境にダウンロードします。
       - name: Check out repository
         uses: actions/checkout@v7
 
+      # Rustコンパイラ、cargoなどの開発ツールをセットアップします。
       - name: Set up Rust
         uses: actions-rust-lang/setup-rust-toolchain@v2
 
+      # rustfmtで書式が揃っているか確認します。
+      # --checkなので、問題があれば自動修正せずテストを失敗させます。
       - name: Check formatting
         run: cargo fmt --all -- --check
 
+      # clippyでよくあるRustの不具合や改善点を検査します。
+      # -D warningsは警告が1つでも出たら失敗扱いにする設定です。
       - name: Run linter
         run: cargo clippy --locked --all-targets -- -D warnings
 
+      # Rustのテストコードをすべて実行します。
+      # --lockedはCargo.lockに記録された依存関係バージョンを使います。
       - name: Run Rust tests
         run: cargo test --locked --all-targets
 
+      # 作ったCLIを実際に起動し、引数が正しく渡るか簡易動作確認します。
       - name: Test CLI program
         run: cargo run --locked --release -- --name "GitHub Actions"
 
+      # リポジトリ直下のaction.ymlを使い、このリポジトリをGitHub Actionとして実行します。
       - name: Test this repository as a GitHub Action
         uses: ./
         with:
